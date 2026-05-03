@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VR Solar Explorer – A-Frame WebVR Project</title>
+
+    <!-- A-Frame CDN: No installation needed, loads from browser -->
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+
+    <style>
+      /* ── Info Panel (overlaid on top of the VR scene) ── */
+      #info-panel {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0, 0, 0, 0.65);
+        color: #fff;
+        font-family: "Courier New", monospace;
+        font-size: 13px;
+        padding: 10px 20px;
+        border-radius: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        z-index: 999;
+        text-align: center;
+        pointer-events: none;
+        letter-spacing: 0.04em;
+      }
+      #info-panel span {
+        color: #f9c74f;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ══════════════════════════════════════════════════
+     UI OVERLAY  (outside the A-Frame scene)
+═══════════════════════════════════════════════════ -->
+    <div id="info-panel">
+      🪐 <span>VR Solar Explorer</span> &nbsp;|&nbsp; Click a planet to change
+      its colour &nbsp;|&nbsp; <span>Click &amp; drag</span> a planet to
+      reposition it &nbsp;|&nbsp; Drag empty space to look around &nbsp;|&nbsp;
+      Press <span>[F]</span> for fullscreen
+    </div>
+
+    <!-- ══════════════════════════════════════════════════
+     A-FRAME SCENE
+     embedded-ui  → enables normal HTML alongside VR
+     background   → sets sky gradient (no extra asset)
+═══════════════════════════════════════════════════ -->
+    <a-scene
+      embedded
+      style="width: 100vw; height: 100vh"
+      background="color: #0a0a1a"
+      renderer="antialias: true; colorManagement: true"
+      vr-mode-ui="enabled: true"
+    >
+      <!-- ══ ASSETS: pre-load nothing heavy, just colours ══ -->
+      <a-assets></a-assets>
+
+      <!-- ══════════════════════════════════════════════════
+       LIGHTING
+  ═══════════════════════════════════════════════════ -->
+
+      <!-- Ambient light: soft global illumination so everything is visible -->
+      <a-light type="ambient" color="#334" intensity="0.6"></a-light>
+
+      <!-- Point light at the Sun's position: simulates sunlight radiating outward -->
+      <a-light
+        type="point"
+        color="#ffe680"
+        intensity="2.5"
+        position="0 2 -10"
+        distance="40"
+        decay="1"
+      >
+      </a-light>
+
+      <!-- ══════════════════════════════════════════════════
+       STARS  (particle-like dots on a large sphere shell)
+  ═══════════════════════════════════════════════════ -->
+      <!--
+    We use a large sphere turned inside-out (scale -1 on X) as a sky dome.
+    This gives us a deep-space starfield background.
+  -->
+      <a-sky color="#03030f"></a-sky>
+
+      <!-- Procedural star dots placed randomly in the scene -->
+      <!-- We generate 80 small white spheres as "stars" via JS below -->
+      <a-entity id="starfield"></a-entity>
+
+      <!-- ══════════════════════════════════════════════════
+       THE SUN
+       – glowing yellow sphere at centre of the system
+       – has a pulsing animation (scale)
+  ═══════════════════════════════════════════════════ -->
+      <a-sphere
+        id="sun"
+        position="0 2 -10"
+        radius="1.4"
+        color="#FFD700"
+        emissive="#ff8800"
+        emissive-intensity="0.6"
+        roughness="0"
+        metalness="0"
+      >
+        <!-- Sun slowly pulses in scale -->
+        <a-animation
+          attribute="scale"
+          from="1 1 1"
+          to="1.08 1.08 1.08"
+          direction="alternate"
+          dur="2000"
+          repeat="indefinite"
+          easing="easeInOutSine"
+        >
+        </a-animation>
+      </a-sphere>
+
+      <!-- ══════════════════════════════════════════════════
+       PLANETS  (each wraps an orbit entity + sphere)
+       Pattern:
+         <a-entity>   ← orbit pivot (rotates around Y axis)
+           <a-sphere> ← planet (offset from pivot = orbital radius)
+         </a-entity>
+  ═══════════════════════════════════════════════════ -->
+
+      <!-- ── MERCURY ── small, fast, grey ── -->
+      <a-entity id="orbit-mercury" position="0 2 -10">
+        <!-- Orbit rotation animation -->
+        <a-animation
+          attribute="rotation"
+          from="0 0 0"
+          to="0 360 0"
+          dur="4000"
+          repeat="indefinite"
+          easing="linear"
+        >
+        </a-animation>
+
+        <!-- Planet sphere, offset along X = orbital radius -->
+        <a-sphere
+          id="mercury"
+          class="planet"
+          position="3 0 0"
+          radius="0.22"
+          color="#b5b5b5"
+          roughness="0.9"
+          metalness="0.1"
+          cursor-listener
+        >
+          <!-- Self-rotation -->
+          <a-animation
+            attribute="rotation"
+            from="0 0 0"
+            to="0 360 0"
+            dur="3000"
+            repeat="indefinite"
+            easing="linear"
+          >
+          </a-animation>
+        </a-sphere>
+      </a-entity>
+
+      <!-- ── VENUS ── medium, slower, orange ── -->
+      <a-entity id="orbit-venus" position="0 2 -10">
+        <a-animation
+          attribute="rotation"
+          from="0 0 0"
+          to="0 360 0"
+          dur="7000"
+          repeat="indefinite"
+          easing="linear"
+        >
+        </a-animation>
+
+        <a-sphere
+          id="venus"
+          class="planet"
+          position="4.5 0 0"
+          radius="0.35"
+          color="#e8a265"
+          roughness="0.8"
+          metalness="0.05"
+          cursor-listener
+        >
+          <a-animation
+            attribute="rotation"
+            from="0 0 0"
+            to="0 360 0"
+            dur="5000"
+            repeat="indefinite"
+            easing="linear"
+          >
+          </a-animation>
+        </a-sphere>
+      </a-entity>
+
+      <!-- ── EARTH ── blue, medium speed ── -->
+      <a-entity id="orbit-earth" position="0 2 -10">
+        <a-animation
+          attribute="rotation"
+          from="0 0 0"
+          to="0 360 0"
+          dur="11000"
+          repeat="indefinite"
+          easing="linear"
+        >
+        </a-animation>
+
+        <a-sphere
+          id="earth"
+          class="planet"
+          position="6.2 0 0"
+          radius="0.38"
+          color="#3a86ff"
+          roughness="0.7"
+          metalness="0.1"
+          cursor-listener
+        >
+          <a-animation
+            attribute="rotation"
+            from="0 0 0"
+            to="0 360 0"
+            dur="4000"
+            repeat="indefinite"
+            easing="linear"
+          >
+          </a-animation>
+        </a-sphere>
+      </a-entity>
+
+      <!-- ── MARS ── red, slower ── -->
+      <a-entity id="orbit-mars" position="0 2 -10">
+        <a-animation
+          attribute="rotation"
+          from="0 0 0"
+          to="0 360 0"
+          dur="18000"
+          repeat="indefinite"
+          easing="linear"
+        >
+        </a-animation>
+
+        <a-sphere
+          id="mars"
+          class="planet"
+          position="8 0 0"
+          radius="0.30"
+          color="#c1440e"
+          roughness="0.95"
+          metalness="0.0"
+          cursor-listener
+        >
+          <a-animation
+            attribute="rotation"
+            from="0 0 0"
+            to="0 360 0"
+            dur="6000"
+            repeat="indefinite"
+            easing="linear"
+          >
+          </a-animation>
+        </a-sphere>
+      </a-entity>
+
+      <!-- ── JUPITER ── largest, slowest, striped (approximated) ── -->
+      <a-entity id="orbit-jupiter" position="0 2 -10">
+        <a-animation
+          attribute="rotation"
+          from="0 0 0"
+          to="0 360 0"
+          dur="30000"
+          repeat="indefinite"
+          easing="linear"
+        >
+        </a-animation>
+
+        <a-sphere
+          id="jupiter"
+          class="planet"
+          position="10.5 0 0"
+          radius="0.70"
+          color="#c88b3a"
+          roughness="0.6"
+          metalness="0.05"
+          cursor-listener
+        >
+          <a-animation
+            attribute="rotation"
+            from="0 0 0"
+            to="0 360 0"
+            dur="2500"
+            repeat="indefinite"
+            easing="linear"
+          >
+          </a-animation>
+        </a-sphere>
+      </a-entity>
+
+      <!-- ══════════════════════════════════════════════════
+       ORBIT RINGS  (thin torus shapes showing orbit paths)
+  ═══════════════════════════════════════════════════ -->
+      <!-- Mercury orbit ring -->
+      <a-torus
+        position="0 2 -10"
+        rotation="90 0 0"
+        radius="3"
+        radius-tubular="0.015"
+        color="#444"
+        opacity="0.4"
+        segments-tubular="80"
+      >
+      </a-torus>
+      <!-- Venus orbit ring -->
+      <a-torus
+        position="0 2 -10"
+        rotation="90 0 0"
+        radius="4.5"
+        radius-tubular="0.015"
+        color="#555"
+        opacity="0.4"
+        segments-tubular="100"
+      >
+      </a-torus>
+      <!-- Earth orbit ring -->
+      <a-torus
+        position="0 2 -10"
+        rotation="90 0 0"
+        radius="6.2"
+        radius-tubular="0.015"
+        color="#446"
+        opacity="0.4"
+        segments-tubular="110"
+      >
+      </a-torus>
+      <!-- Mars orbit ring -->
+      <a-torus
+        position="0 2 -10"
+        rotation="90 0 0"
+        radius="8"
+        radius-tubular="0.015"
+        color="#544"
+        opacity="0.4"
+        segments-tubular="120"
+      >
+      </a-torus>
+      <!-- Jupiter orbit ring -->
+      <a-torus
+        position="0 2 -10"
+        rotation="90 0 0"
+        radius="10.5"
+        radius-tubular="0.015"
+        color="#554"
+        opacity="0.4"
+        segments-tubular="140"
+      >
+      </a-torus>
+
+      <!-- ══════════════════════════════════════════════════
+       PLANET LABELS (3-D text floating above each planet)
+       These stay fixed in world space and help the viewer
+       identify each planet.
+  ═══════════════════════════════════════════════════ -->
+      <!-- We attach text to the orbit entities so labels orbit too -->
+
+      <!-- ══════════════════════════════════════════════════
+       CAMERA + CURSOR
+       The cursor enables gaze/click interaction with planets.
+  ═══════════════════════════════════════════════════ -->
+      <a-camera
+        id="camera"
+        position="0 2 4"
+        look-controls="magicWindowTrackingEnabled: true"
+        wasd-controls="enabled: true; acceleration: 12"
+      >
+        <!--
+      Cursor: the white dot in the centre of your view.
+      fuse=false → click/tap to interact (not just gaze).
+      raycaster targets only .planet class elements.
+    -->
+        <a-cursor
+          color="#ffffff"
+          fuse="false"
+          raycaster="objects: .planet"
+          animation__click="property: scale; startEvents: click;
+                         from: 0.1 0.1 0.1; to: 1 1 1; dur: 150"
+        ></a-cursor>
+      </a-camera> </a-scene
+    ><!-- end a-scene -->
+
+    <!-- ══════════════════════════════════════════════════
+     JAVASCRIPT – Interactivity & Star Generation
+═══════════════════════════════════════════════════ -->
+    <script>
+      "use strict";
+
+      /* ─────────────────────────────────────────────
+   1.  PLANET COLOUR-CYCLE  on click
+   Each planet has a list of colours it cycles
+   through every time the user clicks it.
+───────────────────────────────────────────── */
+
+      // Map: planet element ID → array of hex colours to cycle through
+      const planetColours = {
+        mercury: ["#b5b5b5", "#e0c99a", "#7ec8e3", "#f4a261", "#a8dadc"],
+        venus: ["#e8a265", "#ffb347", "#c9b99a", "#ff6b6b", "#f9c74f"],
+        earth: ["#3a86ff", "#06d6a0", "#8338ec", "#fb5607", "#ffbe0b"],
+        mars: ["#c1440e", "#e07b54", "#ffd166", "#ef476f", "#ff9f1c"],
+        jupiter: ["#c88b3a", "#f4a261", "#e9c46a", "#264653", "#2a9d8f"],
+      };
+
+      // Track which colour index each planet is currently showing
+      const colourIndex = {
+        mercury: 0,
+        venus: 0,
+        earth: 0,
+        mars: 0,
+        jupiter: 0,
+      };
+
+      // Attach click listeners after the scene loads
+      document.addEventListener("DOMContentLoaded", () => {
+        Object.keys(planetColours).forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+
+          el.addEventListener("click", () => {
+            // Advance to next colour
+            colourIndex[id] = (colourIndex[id] + 1) % planetColours[id].length;
+            const newColour = planetColours[id][colourIndex[id]];
+
+            // Apply new colour to the sphere material
+            el.setAttribute("color", newColour);
+
+            // Flash scale animation for satisfying feedback
+            el.setAttribute("animation__bounce", {
+              property: "scale",
+              from: "1.4 1.4 1.4",
+              to: "1 1 1",
+              dur: 400,
+              easing: "easeOutElastic",
+            });
+
+            console.log(`Clicked ${id} → colour changed to ${newColour}`);
+          });
+
+          // Hover: slightly enlarge planet when cursor enters
+          el.addEventListener("mouseenter", () => {
+            el.setAttribute("animation__hover", {
+              property: "scale",
+              to: "1.25 1.25 1.25",
+              dur: 200,
+              easing: "easeOutQuad",
+            });
+          });
+
+          // Un-hover: restore size
+          el.addEventListener("mouseleave", () => {
+            el.setAttribute("animation__hover", {
+              property: "scale",
+              to: "1 1 1",
+              dur: 200,
+              easing: "easeOutQuad",
+            });
+          });
+        });
+
+        /* ─────────────────────────────────────────────
+     2.  GENERATE STAR FIELD
+     Create 120 tiny white spheres scattered in a
+     large sphere shell around the origin.
+  ───────────────────────────────────────────── */
+        const starfield = document.getElementById("starfield");
+        const NUM_STARS = 120;
+        const STAR_RADIUS = 60; // How far away the stars are placed
+
+        for (let i = 0; i < NUM_STARS; i++) {
+          // Random direction using spherical coordinates
+          const theta = Math.random() * 2 * Math.PI; // azimuth
+          const phi = Math.acos(2 * Math.random() - 1); // polar
+
+          // Convert spherical → Cartesian
+          const x = STAR_RADIUS * Math.sin(phi) * Math.cos(theta);
+          const y = STAR_RADIUS * Math.sin(phi) * Math.sin(theta);
+          const z = STAR_RADIUS * Math.cos(phi);
+
+          // Random star size for variety
+          const size = (Math.random() * 0.12 + 0.04).toFixed(3);
+
+          // Slight colour variation: white to pale yellow/blue
+          const r = Math.floor(200 + Math.random() * 55);
+          const g = Math.floor(200 + Math.random() * 55);
+          const b = Math.floor(220 + Math.random() * 35);
+          const colour = `rgb(${r},${g},${b})`;
+
+          // Create the star entity
+          const star = document.createElement("a-sphere");
+          star.setAttribute(
+            "position",
+            `${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)}`,
+          );
+          star.setAttribute("radius", size);
+          star.setAttribute("color", colour);
+          star.setAttribute("emissive", colour);
+          star.setAttribute("emissive-intensity", "1");
+          star.setAttribute("roughness", "0");
+          star.setAttribute("metalness", "0");
+
+          starfield.appendChild(star);
+        }
+
+        /* ─────────────────────────────────────────────
+     3.  PLANET DRAG  (mouse / pointer interaction)
+
+     HOW IT WORKS
+     ─────────────
+     A-Frame's raycaster runs inside the <a-cursor>.
+     We listen for native pointer events on the
+     <canvas> element (the WebGL surface) and use
+     A-Frame's built-in raycaster to project the
+     pointer into 3-D world space.
+
+     On pointerdown over a planet:
+       • Record which planet is grabbed.
+       • Pause that planet's ORBIT animation by
+         removing it from the orbit pivot's
+         <a-animation> (we stop it via setAttribute).
+       • Store the hit-point depth (distance from
+         camera) so we can keep the planet at the
+         same depth while dragging.
+
+     On pointermove:
+       • Cast a new ray for the current pointer pos.
+       • Move the ray's far-point to the stored depth.
+       • Set the planet's WORLD position to that point.
+       • Because the planet lives inside an orbit
+         pivot entity, we convert to local space.
+
+     On pointerup:
+       • Re-enable the orbit animation.
+       • Clear the drag state.
+  ───────────────────────────────────────────── */
+
+        // Drag state – populated while a drag is in progress
+        const drag = {
+          active: false, // is a drag currently happening?
+          planetEl: null, // the <a-sphere> being dragged
+          orbitEl: null, // its parent orbit <a-entity>
+          orbitAnimEl: null, // the <a-animation> inside the orbit pivot
+          depth: 0, // camera-space Z depth of the grab point
+          movedEnough: false, // true once pointer travels > threshold (to separate drag from click)
+          startX: 0,
+          startY: 0,
+        };
+
+        // Threshold in px before we commit to "this is a drag, not a click"
+        const DRAG_THRESHOLD = 6;
+
+        // Reusable THREE.js objects (avoid allocating each frame)
+        const _raycaster = new THREE.Raycaster();
+        const _mouse = new THREE.Vector2();
+        const _worldPos = new THREE.Vector3();
+        const _localPos = new THREE.Vector3();
+
+        /**
+         * Convert a pointer event's screen position into a THREE.Ray
+         * using the A-Frame camera, then find where that ray sits at
+         * a given world-space depth (distance from camera).
+         *
+         * @param {PointerEvent} evt
+         * @param {number}       depth  – camera-space distance to project to
+         * @param {THREE.Vector3} out   – receives the world-space result
+         */
+        function pointerToWorldAtDepth(evt, depth, out) {
+          const canvas = sceneEl.canvas;
+          const rect = canvas.getBoundingClientRect();
+          const camera = sceneEl.camera; // THREE.Camera from A-Frame
+
+          // Normalise pointer to [-1, 1] NDC
+          _mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+          _mouse.y = ((evt.clientY - rect.top) / rect.height) * -2 + 1;
+
+          _raycaster.setFromCamera(_mouse, camera);
+
+          // Walk along the ray until we reach the stored depth
+          out
+            .copy(_raycaster.ray.direction)
+            .multiplyScalar(depth)
+            .add(_raycaster.ray.origin);
+        }
+
+        /**
+         * Pause a planet's ORBIT animation so dragging feels controlled.
+         * We find the <a-animation> that is a direct child of the orbit
+         * pivot and set a dummy rotation that freezes it in place.
+         *
+         * @param {HTMLElement} orbitEl – the orbit pivot <a-entity>
+         */
+        function pauseOrbit(orbitEl) {
+          // Grab the orbit's <a-animation> child and stop it by
+          // replacing the animation with the current rotation value.
+          const animEl = orbitEl.querySelector("a-animation");
+          if (!animEl) return;
+
+          // Snapshot the current rotation so the orbit doesn't jump
+          const rot = orbitEl.getAttribute("rotation");
+          const rotStr = `${rot.x} ${rot.y} ${rot.z}`;
+
+          // Freeze: set from === to so the animation doesn't move
+          animEl.setAttribute("from", rotStr);
+          animEl.setAttribute("to", rotStr);
+
+          drag.orbitAnimEl = animEl;
+          drag.frozenRot = rotStr;
+        }
+
+        /**
+         * Resume the orbit animation after the drag ends.
+         * We restore the original to="0 360 0" target so it
+         * keeps spinning from wherever it currently is.
+         *
+         * @param {HTMLElement} orbitEl
+         * @param {string}      originalTo – the original animation `to` value
+         */
+        function resumeOrbit(orbitEl, originalTo) {
+          const animEl = drag.orbitAnimEl;
+          if (!animEl) return;
+
+          // Resume from current position to full 360
+          const rot = orbitEl.getAttribute("rotation");
+          const rotStr = `${rot.x} ${rot.y} ${rot.z}`;
+
+          animEl.setAttribute("from", rotStr);
+          animEl.setAttribute("to", originalTo);
+        }
+
+        // Wait for A-Frame scene to be ready
+        const sceneEl = document.querySelector("a-scene");
+        sceneEl.addEventListener("loaded", () => {
+          const canvas = sceneEl.canvas;
+
+          /* ── POINTER DOWN ──────────────────────────────── */
+          canvas.addEventListener("pointerdown", (evt) => {
+            // Only handle primary button (left-click / single touch)
+            if (evt.button !== 0 && evt.pointerType === "mouse") return;
+
+            const camera = sceneEl.camera;
+            const rect = canvas.getBoundingClientRect();
+
+            _mouse.x = ((evt.clientX - rect.left) / rect.width) * 2 - 1;
+            _mouse.y = ((evt.clientY - rect.top) / rect.height) * -2 + 1;
+
+            _raycaster.setFromCamera(_mouse, camera);
+
+            // Test ray against all .planet meshes
+            const planets = Array.from(document.querySelectorAll(".planet"));
+            const meshes = planets
+              .map((p) => p.getObject3D("mesh"))
+              .filter(Boolean);
+            const hits = _raycaster.intersectObjects(meshes, true);
+
+            if (hits.length === 0) return; // pointer missed all planets
+
+            // Found a hit – identify which planet element was struck
+            let hitMesh = hits[0].object;
+            // Walk up to the A-Frame entity root (mesh may be nested)
+            let planetEl = null;
+            for (const p of planets) {
+              const m = p.getObject3D("mesh");
+              if (
+                m &&
+                (m === hitMesh ||
+                  hitMesh.isDescendantOf?.(m) ||
+                  hitMesh.traverseAncestors?.((a) => a === m))
+              ) {
+                planetEl = p;
+                break;
+              }
+              // Fallback: check if hitMesh is contained in this planet's Object3D
+              let cur = hitMesh;
+              while (cur) {
+                if (cur === m) {
+                  planetEl = p;
+                  break;
+                }
+                cur = cur.parent;
+              }
+              if (planetEl) break;
+            }
+            if (!planetEl) return;
+
+            const orbitEl = planetEl.parentEl; // the orbit pivot entity
+
+            // Capture pointer so we keep getting events even outside canvas
+            canvas.setPointerCapture(evt.pointerId);
+
+            // Store the world-space depth of the hit point (camera distance)
+            const hitPoint = hits[0].point; // THREE.Vector3
+            const camPos = new THREE.Vector3();
+            camera.getWorldPosition(camPos);
+            drag.depth = camPos.distanceTo(hitPoint);
+
+            // Record original animation `to` so we can restore it on release
+            const animEl = orbitEl.querySelector("a-animation");
+            drag.originalTo = animEl ? animEl.getAttribute("to") : "0 360 0";
+
+            // Pause orbit so dragging feels controlled
+            pauseOrbit(orbitEl);
+
+            // Initialise drag state
+            drag.active = true;
+            drag.planetEl = planetEl;
+            drag.orbitEl = orbitEl;
+            drag.movedEnough = false;
+            drag.startX = evt.clientX;
+            drag.startY = evt.clientY;
+
+            // Disable look-controls while dragging so the camera doesn't spin
+            const camEl = document.getElementById("camera");
+            camEl.setAttribute("look-controls", "enabled", false);
+          });
+
+          /* ── POINTER MOVE ──────────────────────────────── */
+          canvas.addEventListener("pointermove", (evt) => {
+            if (!drag.active) return;
+
+            // Check if we've moved far enough to commit to a drag
+            const dx = evt.clientX - drag.startX;
+            const dy = evt.clientY - drag.startY;
+            if (!drag.movedEnough) {
+              if (Math.sqrt(dx * dx + dy * dy) < DRAG_THRESHOLD) return;
+              drag.movedEnough = true;
+            }
+
+            // Project pointer ray to the stored depth → world position
+            pointerToWorldAtDepth(evt, drag.depth, _worldPos);
+
+            // Convert world position into the orbit pivot's LOCAL space
+            // so the planet's `position` attribute stays meaningful.
+            const orbitObj = drag.orbitEl.object3D;
+            orbitObj.worldToLocal(_localPos.copy(_worldPos));
+
+            // Smoothly update the planet's local position
+            drag.planetEl.setAttribute("position", {
+              x: _localPos.x,
+              y: _localPos.y,
+              z: _localPos.z,
+            });
+          });
+
+          /* ── POINTER UP ────────────────────────────────── */
+          const onPointerUp = (evt) => {
+            if (!drag.active) return;
+
+            // Re-enable orbit animation from its current position
+            resumeOrbit(drag.orbitEl, drag.originalTo);
+
+            // Re-enable camera look-controls
+            const camEl = document.getElementById("camera");
+            camEl.setAttribute("look-controls", "enabled", true);
+
+            // If the pointer barely moved, treat as a click → colour change
+            // (the existing click event fires naturally; nothing extra needed)
+
+            // Clear drag state
+            drag.active = false;
+            drag.planetEl = null;
+            drag.orbitEl = null;
+            drag.orbitAnimEl = null;
+            drag.movedEnough = false;
+          };
+
+          canvas.addEventListener("pointerup", onPointerUp);
+          canvas.addEventListener("pointercancel", onPointerUp);
+        }); // end scene loaded
+      }); // end DOMContentLoaded
+    </script>
+  </body>
+</html>
